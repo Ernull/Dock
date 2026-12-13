@@ -28,10 +28,13 @@ class AutoClothesMask:
             "required": {
                 "image": ("IMAGE",),
                 "mode": (["full_clothes", "upper_only", "lower_only"], {"default": "full_clothes"}),
-                "expand_px": ("INT", {"default": 20, "min": 0, "max": 80, "step": 1}),
-                "blur_px": ("INT", {"default": 12, "min": 0, "max": 50, "step": 1}),
+                "expand_px": ("INT", {"default": 16, "min": 0, "max": 80, "step": 1}),
+                "blur_px": ("INT", {"default": 6, "min": 0, "max": 50, "step": 1}),
                 "protect_face": ("BOOLEAN", {"default": True}),
-            }
+            },
+            "optional": {
+                "protect_face_dilate": ("INT", {"default": 0, "min": 0, "max": 20, "step": 1}),
+            },
         }
 
     RETURN_TYPES = ("MASK",)
@@ -39,7 +42,15 @@ class AutoClothesMask:
     FUNCTION = "segment"
     CATEGORY = "mask"
 
-    def segment(self, image, mode="full_clothes", expand_px=20, blur_px=12, protect_face=True):
+    def segment(
+        self,
+        image,
+        mode="full_clothes",
+        expand_px=16,
+        blur_px=6,
+        protect_face=True,
+        protect_face_dilate=0,
+    ):
         processor, model = _load_segformer()
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         model.to(device)
@@ -78,8 +89,10 @@ class AutoClothesMask:
 
             if protect_face:
                 face_mask = np.isin(seg, protect_ids).astype(np.uint8) * 255
-                fkernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))
-                face_mask = cv2.dilate(face_mask, fkernel, iterations=1)
+                if protect_face_dilate > 0:
+                    fk = protect_face_dilate * 2 + 1
+                    fkernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (fk, fk))
+                    face_mask = cv2.dilate(face_mask, fkernel, iterations=1)
                 cloth_mask[face_mask > 0] = 0
 
             mask_f = cloth_mask.astype(np.float32) / 255.0
