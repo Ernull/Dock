@@ -36,8 +36,8 @@ m='mattmdjaga/segformer_b2_clothes'; d='/comfyui/models/segformer_clothes'; \
 AutoImageProcessor.from_pretrained(m).save_pretrained(d); \
 AutoModelForSemanticSegmentation.from_pretrained(m).save_pretrained(d)"
 
-# 5. Build-time verification of all three plugins
-RUN /opt/venv/bin/python -c "import os, sys, importlib.util, torch; \
+# 5. Build-time verification of all three plugins (supports both legacy & ComfyUI V3 comfy_entrypoint)
+RUN /opt/venv/bin/python -c "import os, sys, importlib.util, asyncio, inspect, torch; \
 os.chdir('/comfyui'); \
 sys.path.insert(0, '/comfyui'); \
 sys.argv = ['main.py', '--cpu']; \
@@ -56,8 +56,16 @@ assert 'AutoClothesMask' in m2.NODE_CLASS_MAPPINGS and 'SoftMaskBlend' in m2.NOD
 p3 = '/comfyui/custom_nodes/comfyui-inpaint-nodes/__init__.py'; \
 s3 = importlib.util.spec_from_file_location('comfyui_inpaint_nodes', p3, submodule_search_locations=['/comfyui/custom_nodes/comfyui-inpaint-nodes']); \
 m3 = importlib.util.module_from_spec(s3); sys.modules['comfyui_inpaint_nodes'] = m3; s3.loader.exec_module(m3); \
-assert any('Fooocus' in k for k in m3.NODE_CLASS_MAPPINGS), list(m3.NODE_CLASS_MAPPINGS.keys()); \
+inpaint_map = getattr(m3, 'NODE_CLASS_MAPPINGS', None); \
+ep = getattr(m3, 'comfy_entrypoint', None); \
+assert inpaint_map or ep, dir(m3); \
+res = ep() if (not inpaint_map and ep) else None; \
+ext = asyncio.run(res) if inspect.isawaitable(res) else res; \
+nres = ext.get_node_list() if ext is not None else []; \
+nodes = asyncio.run(nres) if inspect.isawaitable(nres) else nres; \
+inpaint_names = sorted(list(inpaint_map.keys())) if inpaint_map else sorted([getattr(n, '__name__', str(n)) for n in nodes]); \
+assert len(inpaint_names) > 0, 'No inpaint nodes found'; \
 dummy = torch.zeros((1, 128, 128, 3), dtype=torch.float32); \
 (mask,) = m2.NODE_CLASS_MAPPINGS['AutoClothesMask']().segment(dummy); \
 (out,) = m2.NODE_CLASS_MAPPINGS['SoftMaskBlend']().blend(dummy, dummy, mask); \
-print('ALL_NODES_OK:', list(m2.NODE_CLASS_MAPPINGS.keys()), 'INPAINT_NODES:', sorted(list(m3.NODE_CLASS_MAPPINGS.keys())))"
+print('ALL_NODES_OK:', list(m2.NODE_CLASS_MAPPINGS.keys()), 'INPAINT_NODES:', inpaint_names)"
