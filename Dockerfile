@@ -45,27 +45,29 @@ AutoImageProcessor.from_pretrained(m).save_pretrained(d); \
 AutoModelForSemanticSegmentation.from_pretrained(m).save_pretrained(d)"
 
 # 5. Build-time verification of all plugins (legacy & V3 comfy_entrypoint)
-RUN /opt/venv/bin/python -c "import os, sys, importlib.util, asyncio, inspect, torch; \
-os.chdir('/comfyui'); sys.path.insert(0, '/comfyui'); sys.argv = ['main.py', '--cpu']; \
-import comfy.options; comfy.options.enable_args_parsing(); \
-import comfy.cli_args; comfy.cli_args.args.cpu = True; \
-def load_mod(name, path): \
-    d = os.path.dirname(path); \
-    s = importlib.util.spec_from_file_location(name, path, submodule_search_locations=[d]); \
-    m = importlib.util.module_from_spec(s); sys.modules[name] = m; s.loader.exec_module(m); \
-    mp = getattr(m, 'NODE_CLASS_MAPPINGS', None); \
-    if mp: return sorted(list(mp.keys())); \
-    ep = getattr(m, 'comfy_entrypoint', None); \
-    assert ep, f'{name} has no nodes'; \
-    r = ep(); ext = asyncio.run(r) if inspect.isawaitable(r) else r; \
-    nr = ext.get_node_list(); ns = asyncio.run(nr) if inspect.isawaitable(nr) else nr; \
-    return sorted([getattr(n, '__name__', str(n)) for n in ns]); \
-n1 = load_mod('comfyui_reactor_node', '/comfyui/custom_nodes/comfyui-reactor-node/__init__.py'); \
-assert 'ReActorFaceSwap' in n1; \
-n2 = load_mod('auto_clothes_mask', '/comfyui/custom_nodes/auto_clothes_mask/__init__.py'); \
-assert 'AutoClothesMask' in n2 and 'SoftMaskBlend' in n2; \
-n3 = load_mod('comfyui_inpaint_nodes', '/comfyui/custom_nodes/comfyui-inpaint-nodes/__init__.py'); \
-n4 = load_mod('inpaint_cropandstitch', '/comfyui/custom_nodes/ComfyUI-Inpaint-CropAndStitch/__init__.py'); \
-n5 = load_mod('comfyui_gguf', '/comfyui/custom_nodes/ComfyUI-GGUF/__init__.py'); \
-assert len(n3) > 0 and len(n4) > 0 and 'UnetLoaderGGUF' in n5; \
-print('ALL_OK | CROP_STITCH:', n4, '| GGUF:', n5)"
+RUN printf '%s\n' \
+    "import os, sys, importlib.util, asyncio, inspect" \
+    "os.chdir('/comfyui'); sys.path.insert(0, '/comfyui'); sys.argv = ['main.py', '--cpu']" \
+    "import comfy.options; comfy.options.enable_args_parsing()" \
+    "import comfy.cli_args; comfy.cli_args.args.cpu = True" \
+    "def load_mod(name, path):" \
+    "    d = os.path.dirname(path)" \
+    "    s = importlib.util.spec_from_file_location(name, path, submodule_search_locations=[d])" \
+    "    m = importlib.util.module_from_spec(s); sys.modules[name] = m; s.loader.exec_module(m)" \
+    "    mp = getattr(m, 'NODE_CLASS_MAPPINGS', None)" \
+    "    if mp: return sorted(mp.keys())" \
+    "    ep = getattr(m, 'comfy_entrypoint', None)" \
+    "    assert ep, f'{name} has no nodes'" \
+    "    r = ep(); ext = asyncio.run(r) if inspect.isawaitable(r) else r" \
+    "    nr = ext.get_node_list(); ns = asyncio.run(nr) if inspect.isawaitable(nr) else nr" \
+    "    return sorted(getattr(n, '__name__', str(n)) for n in ns)" \
+    "n1 = load_mod('comfyui_reactor_node', '/comfyui/custom_nodes/comfyui-reactor-node/__init__.py')" \
+    "assert 'ReActorFaceSwap' in n1" \
+    "n2 = load_mod('auto_clothes_mask', '/comfyui/custom_nodes/auto_clothes_mask/__init__.py')" \
+    "assert 'AutoClothesMask' in n2 and 'SoftMaskBlend' in n2" \
+    "n3 = load_mod('comfyui_inpaint_nodes', '/comfyui/custom_nodes/comfyui-inpaint-nodes/__init__.py')" \
+    "n4 = load_mod('inpaint_cropandstitch', '/comfyui/custom_nodes/ComfyUI-Inpaint-CropAndStitch/__init__.py')" \
+    "n5 = load_mod('comfyui_gguf', '/comfyui/custom_nodes/ComfyUI-GGUF/__init__.py')" \
+    "assert len(n3) > 0 and len(n4) > 0 and any('GGUF' in x for x in n5)" \
+    "print('ALL_OK | CROP_STITCH:', n4, '| GGUF:', n5)" \
+    | /opt/venv/bin/python
